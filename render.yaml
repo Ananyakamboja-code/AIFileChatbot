@@ -1,0 +1,54 @@
+# Render Blueprint: backend web service + managed PostgreSQL.
+# Secrets marked `sync: false` are asked for in the Render dashboard
+# (they are never stored in this file).
+services:
+  - type: web
+    name: ai-file-chatbot-api
+    runtime: node
+    rootDir: backend
+    plan: free # switch to "starter" if the free 512 MB RAM runs out
+    buildCommand: npm install && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ai-file-chatbot-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      # Your Vercel URL, e.g. https://your-app.vercel.app (no trailing slash)
+      - key: CLIENT_URL
+        sync: false
+      - key: AI_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_MODEL
+        value: openai/gpt-oss-20b
+      - key: EMBEDDING_PROVIDER
+        value: local
+      - key: LOCAL_EMBEDDING_MODEL
+        value: Xenova/all-MiniLM-L6-v2
+      - key: EMBEDDING_DIM
+        value: "384"
+      - key: UPLOAD_DIR
+        value: uploads
+      - key: MAX_FILE_SIZE
+        value: "10485760"
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_CALLBACK_URL
+        sync: false
+
+databases:
+  - name: ai-file-chatbot-db
+    plan: free
+    databaseName: ai_file_chatbot
+    user: ai_file_chatbot

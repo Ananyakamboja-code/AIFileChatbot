@@ -1,0 +1,116 @@
+// Prisma schema for AI File Chatbot
+// Embeddings are stored as a JSON-encoded string in `embedding` and compared
+// with in-Node cosine similarity, so no pgvector extension is required.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AuthProvider {
+  LOCAL
+  GOOGLE
+}
+
+enum UploadStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum MessageRole {
+  user
+  assistant
+}
+
+model User {
+  id            String        @id @default(uuid())
+  name          String
+  email         String        @unique
+  passwordHash  String?       @map("password_hash")
+  googleId      String?       @unique @map("google_id")
+  profileImage  String?       @map("profile_image")
+  authProvider  AuthProvider  @default(LOCAL) @map("auth_provider")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  files         File[]
+  conversations Conversation[]
+
+  @@map("users")
+}
+
+model File {
+  id               String        @id @default(uuid())
+  userId           String        @map("user_id")
+  originalFilename String        @map("original_filename")
+  storedFilename   String        @map("stored_filename")
+  filePath         String        @map("file_path")
+  fileType         String        @map("file_type")
+  fileSize         Int           @map("file_size")
+  uploadStatus     UploadStatus  @default(PENDING) @map("upload_status")
+  errorMessage     String?       @map("error_message")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chunks        DocumentChunk[]
+  conversations Conversation[]
+
+  @@index([userId])
+  @@map("files")
+}
+
+model DocumentChunk {
+  id         String   @id @default(uuid())
+  fileId     String   @map("file_id")
+  chunkText  String   @map("chunk_text")
+  chunkIndex Int      @map("chunk_index")
+  pageNumber Int?     @map("page_number")
+  // JSON-encoded array of floats (the embedding vector). Stored as text so no
+  // pgvector extension is needed; similarity is computed in Node.
+  embedding  String?  @db.Text @map("embedding")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  file File @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([fileId])
+  @@map("document_chunks")
+}
+
+model Conversation {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  // `fileId` is kept for a single-file display name (nullable). `fileIds` holds
+  // ALL files the conversation chats with, so multi-file chats are remembered.
+  fileId    String?  @map("file_id")
+  fileIds   String[] @map("file_ids")
+  title     String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  file     File?     @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  messages Message[]
+
+  @@index([userId])
+  @@map("conversations")
+}
+
+model Message {
+  id             String      @id @default(uuid())
+  conversationId String      @map("conversation_id")
+  role           MessageRole
+  content        String
+  createdAt      DateTime    @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@map("messages")
+}
